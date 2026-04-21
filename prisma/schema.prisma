@@ -1,0 +1,160 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  wholesaler
+  retailer
+  delivery
+  admin
+}
+
+enum OrderStatus {
+  pending
+  accepted
+  completed
+  cancelled
+}
+
+enum TransactionType {
+  credit
+  debit
+}
+
+model User {
+  id              String   @id @default(uuid())
+  name            String
+  email           String   @unique
+  password_hash   String
+  role            Role
+  phone           String?
+  address         String?
+  wallet_balance  Decimal  @default(0) @db.Decimal(10, 2)
+  latitude        Float?
+  longitude       Float?
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  // Associations
+  products          Product[]           @relation("WholesalerProducts")
+  retailerOrders    Order[]             @relation("RetailerOrders")
+  wholesalerOrders  Order[]             @relation("WholesalerOrders")
+  deliveryOrders    Order[]             @relation("DeliveryPersonOrders")
+  transactions      WalletTransaction[]
+  notifications     Notification[]
+  refreshTokens     RefreshToken[]
+
+  @@map("users")
+}
+
+model Product {
+  id            String   @id @default(uuid())
+  wholesaler_id String
+  name          String
+  category      String?
+  description   String?  @db.Text
+  base_price    Decimal  @db.Decimal(10, 2)
+  quantity      Int      @default(0)
+  images        Json?    @default("[]")
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  wholesaler User        @relation("WholesalerProducts", fields: [wholesaler_id], references: [id])
+  orderItems OrderItem[]
+
+  @@map("products")
+}
+
+model Order {
+  id                  String      @id @default(uuid())
+  retailer_id         String
+  wholesaler_id       String
+  delivery_person_id  String?
+  status              OrderStatus @default(pending)
+  total_wholesaler_price Decimal  @db.Decimal(10, 2)
+  total_retailer_price   Decimal  @db.Decimal(10, 2)
+  pickup_latitude     Float?
+  pickup_longitude    Float?
+  delivery_latitude   Float?
+  delivery_longitude  Float?
+  created_at          DateTime    @default(now())
+  completed_at        DateTime?
+
+  retailer         User               @relation("RetailerOrders", fields: [retailer_id], references: [id])
+  wholesaler       User               @relation("WholesalerOrders", fields: [wholesaler_id], references: [id])
+  delivery_person  User?              @relation("DeliveryPersonOrders", fields: [delivery_person_id], references: [id])
+  items            OrderItem[]
+  transactions     WalletTransaction[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id                        String  @id @default(uuid())
+  order_id                  String
+  product_id                String
+  quantity                  Int     @default(1)
+  wholesaler_price_per_unit Decimal @db.Decimal(10, 2)
+  retailer_price_per_unit   Decimal @db.Decimal(10, 2)
+
+  order   Order   @relation(fields: [order_id], references: [id])
+  product Product @relation(fields: [product_id], references: [id])
+
+  @@map("order_items")
+}
+
+model WalletTransaction {
+  id          String          @id @default(uuid())
+  user_id     String
+  amount      Decimal         @db.Decimal(10, 2)
+  type        TransactionType
+  order_id    String?
+  description String?
+  created_at  DateTime        @default(now())
+
+  user  User   @relation(fields: [user_id], references: [id])
+  order Order? @relation(fields: [order_id], references: [id])
+
+  @@map("wallet_transactions")
+}
+
+model Notification {
+  id         String   @id @default(uuid())
+  user_id    String
+  title      String
+  body       String
+  data       Json?
+  is_read    Boolean  @default(false)
+  created_at DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [id])
+
+  @@map("notifications")
+}
+
+model Config {
+  key   String @id
+  value String
+
+  @@map("configs")
+}
+
+model RefreshToken {
+  id          String   @id @default(uuid())
+  token       String   @unique
+  user_id     String
+  expires_at  DateTime
+  is_revoked  Boolean  @default(false)
+  created_at  DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
